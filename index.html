@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Tree</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f1;--dot:#cddbd6;--card:#fff;--ink:#16302b;--mute:#5d746e;--line:#97b0a9;--accent:#0f8b7a;--danger:#c23b4e;--shadow:0 6px 20px #16302b1a}
+[data-theme=dark]{--bg:#0f1d22;--dot:#203339;--card:#182b31;--ink:#e6f1ee;--mute:#93aca6;--line:#456067;--accent:#43d1b8;--danger:#ff7b8c;--shadow:0 8px 24px #0007}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font:14px/1.45 'Bricolage Grotesque',system-ui,sans-serif;background:var(--bg);color:var(--ink);transition:background .3s,color .3s}
+button,input,textarea{font:inherit;color:inherit}
+button,.btn{border:1px solid var(--dot);background:var(--card);border-radius:10px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.danger{color:var(--danger)}
+
+header{position:fixed;z-index:5;top:12px;left:12px;right:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font-size:22px;margin-right:8px}
+.search{position:relative;flex:1 1 180px;max-width:320px}
+input,textarea{width:100%;background:var(--card);border:1px solid var(--dot);border-radius:10px;padding:8px 10px}
+#results{position:absolute;top:110%;left:0;right:0;max-height:240px;overflow:auto;background:var(--card);border-radius:10px;box-shadow:var(--shadow)}
+#results button{display:block;width:100%;text-align:left;border:0;border-radius:0}
+.zoom{position:fixed;z-index:5;left:12px;bottom:12px;display:flex;gap:6px}
+
+#stage{position:fixed;inset:0;cursor:grab;touch-action:none;background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px)}
+#stage.drag{cursor:grabbing}
+#world{position:absolute;top:0;left:0;transform-origin:0 0}
+svg{position:absolute;overflow:visible;width:1px;height:1px}
+svg.fresh{animation:fade .6s ease}
+path{fill:none;stroke:var(--line);stroke-width:2;transition:opacity .25s,stroke .25s}
+path.active{stroke:var(--accent);stroke-width:3;stroke-dasharray:8 6;animation:flow .8s linear infinite}
+path.dim{opacity:.3}
+@keyframes flow{to{stroke-dashoffset:-14}}
+@keyframes fade{from{opacity:0}}
+
+/* The outer .node handles position; the inner .card handles scale and hover */
+.node{position:absolute;top:0;left:0;transition:transform .45s ease,opacity .25s}
+.card{display:flex;gap:10px;align-items:center;height:100%;padding:10px;background:var(--card);border:2px solid transparent;border-top:5px solid var(--c);border-radius:16px;box-shadow:var(--shadow);cursor:pointer;animation:enter .4s cubic-bezier(.2,1.4,.4,1);transition:translate .2s,box-shadow .2s,scale .35s,opacity .35s}
+.card:hover{translate:0 -4px;box-shadow:0 10px 28px color-mix(in srgb,var(--c) 40%,transparent)}
+@keyframes enter{from{scale:.5;opacity:0}}
+#stage{user-select:none;-webkit-user-select:none}
+.node.dragging{transition:none;z-index:2}
+.node.dragging .card{cursor:grabbing}
+.card{position:relative;font-size:calc(14px * var(--z,1))}
+.av{width:calc(44px * var(--z,1))!important;height:calc(44px * var(--z,1))!important}
+.info div{font-size:.86em!important}
+.grip{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;border-radius:0 0 14px 0;opacity:.5;background:linear-gradient(135deg,transparent 50%,var(--line) 50% 60%,transparent 60% 72%,var(--line) 72% 82%,transparent 82%)}
+.grip:hover{opacity:1}
+.node.out .card{scale:.5;opacity:0}
+.node.sel .card{border-color:var(--accent);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 var(--accent)}100%{box-shadow:0 0 0 14px transparent}}
+.node.rel .card{border-color:var(--accent)}
+.node.dim{opacity:.4}
+.node.hit .card{outline:3px solid #f2b134;outline-offset:3px}
+.av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-weight:700;overflow:hidden}
+.av img{width:100%;height:100%;object-fit:cover}
+.info{min-width:0}
+.info b,.info div{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info div{color:var(--mute);font-size:12px}
+
+#panel{position:fixed;z-index:6;top:0;right:0;bottom:0;width:min(350px,100%);background:var(--card);box-shadow:var(--shadow);padding:18px;overflow:auto;translate:105% 0;visibility:hidden;transition:translate .35s ease,visibility .35s}
+#panel.open{translate:0;visibility:visible}
+#panel label{display:block;color:var(--mute);margin-top:10px}
+#panel textarea{resize:vertical;min-height:76px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>label{flex:1;min-width:0}
+input[type=color]{height:38px;padding:3px}
+#err{color:var(--danger);min-height:20px}
+h2{font-size:18px}
+h3{font-size:14px;margin:14px 0 6px}
+#modal{position:fixed;z-index:9;inset:0;display:grid;place-items:center;background:#0008;opacity:0;visibility:hidden;transition:.25s}
+#modal.open{opacity:1;visibility:visible}
+#modal>div{background:var(--card);border-radius:18px;padding:22px;width:min(360px,92%)}
+#modal .row{justify-content:flex-end;margin-top:18px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="stage"><div id="world"><svg id="lines"></svg><div id="nodes"></div></div></main>
+
+<header>
+  <h1>Family Tree</h1>
+  <div class="search">
+    <input id="q" type="search" placeholder="Search by name or role" aria-label="Search family members" autocomplete="off">
+    <div id="results"></div>
+  </div>
+  <button id="theme">Dark mode</button>
+  <button id="export">Export JSON</button>
+  <button id="import">Import JSON</button>
+  <button id="reset">Reset sample</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+</header>
+
+<div class="zoom">
+  <button id="zin" aria-label="Zoom in">+</button>
+  <button id="zout" aria-label="Zoom out">−</button>
+  <button id="center">Center tree</button>
+  <button id="arrange">Auto arrange</button>
+</div>
+
+<aside id="panel" aria-label="Person details">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h2>Person details</h2><button id="close">Close</button>
+  </div>
+  <label>Name<input id="f-name" maxlength="60"></label>
+  <label>Role or relation<input id="f-role" maxlength="40"></label>
+  <div class="row">
+    <label>Birth year<input id="f-birth" type="number"></label>
+    <label>Death year<input id="f-death" type="number" placeholder="Present"></label>
+  </div>
+  <div id="err" role="alert"></div>
+  <label>Bio or notes<textarea id="f-bio"></textarea></label>
+  <label>Avatar color<input id="f-color" type="color"></label>
+  <label>Photo URL<input id="f-photo" placeholder="https://…"></label>
+  <div class="row" style="margin-top:8px">
+    <button id="upload">Upload photo</button>
+    <button id="unphoto">Remove photo</button>
+    <button id="unsize">Reset card size</button>
+    <input id="f-file" type="file" accept="image/*" hidden>
+  </div>
+  <div id="photoMsg" role="status"></div>
+  <h3>Add a relative</h3>
+  <div class="row">
+    <button id="addChild">Add child</button>
+    <button id="addSpouse">Add spouse/partner</button>
+    <button id="addParent">Add parent</button>
+  </div>
+  <h3>Remove</h3>
+  <button id="del" class="danger">Delete person</button>
+</aside>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div>
+    <h2 id="m-title"></h2><p id="m-text"></p>
+    <div class="row"><button id="m-no">Cancel</button><button id="m-yes" class="primary"></button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const KEY = 'familyTree.v1', W = 190, H = 78, ROW = 180, PAIR = 34, GAP = 56;
+const COLORS = ['#0f8b7a', '#5067c5', '#a14f8f', '#c2683f', '#4d8a3d'];
+const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ---------- Data ----------
+   Each person stores parents[] and spouses[]; children are derived. */
+function sample() {
+  const P = (id, name, role, birth, death, c, parents = [], spouses = [], bio = '') =>
+    ({ id, name, role, birth, death, bio, color: COLORS[c], photo: '', parents, spouses });
+  return [
+    P('a', 'Arthur Bennett', 'Grandfather', 1938, 2015, 0, [], ['m'], 'Carpenter who built the family cabin.'),
+    P('m', 'Margaret Bennett', 'Grandmother', 1941, '', 2, [], ['a'], 'Taught music for thirty years.'),
+    P('r', 'Rafael Santos', 'Grandfather', 1940, 2019, 1, [], ['l']),
+    P('l', 'Lucia Santos', 'Grandmother', 1944, '', 3, [], ['r']),
+    P('d', 'David Bennett', 'Father', 1966, '', 0, ['a', 'm'], ['e']),
+    P('e', 'Elena Bennett', 'Mother', 1968, '', 3, ['r', 'l'], ['d']),
+    P('s', 'Susan Clarke', 'Aunt', 1970, '', 2, ['a', 'm'], ['j']),
+    P('j', 'James Clarke', 'Uncle', 1969, '', 1, [], ['s']),
+    P('y', 'Maya Bennett', 'Daughter', 1995, '', 4, ['d', 'e']),
+    P('o', 'Leo Bennett', 'Son', 1998, '', 1, ['d', 'e']),
+    P('c', 'Chloe Clarke', 'Cousin', 2001, '', 2, ['s', 'j'])
+  ];
+}
+
+const clampSize = (w, h) => ({ w: Math.min(420, Math.max(150, w)), h: Math.min(180, Math.max(70, h)) });
+const size = p => ({ w: p.w || W, h: p.h || H });
+
+/* Validate and clean imported or stored data */
+function clean(data) {
+  if (!Array.isArray(data) || !data.length || data.length > 1000) throw Error('Expected a list of people.');
+  const year = v => v !== '' && v != null && Number.isFinite(+v) ? +v : '';
+  const text = v => typeof v === 'string' ? v : '';
+  const list = data.map(p => {
+    if (!p || typeof p.id !== 'string' || typeof p.name !== 'string') throw Error('Each person needs a text id and name.');
+    return { ...(Number.isFinite(p.w) && Number.isFinite(p.h) && clampSize(p.w, p.h)), ...(Number.isFinite(p.x) && Number.isFinite(p.y) && { x: p.x, y: p.y }), id: p.id, name: p.name, role: text(p.role), bio: text(p.bio), photo: text(p.photo),
+      color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : COLORS[0],
+      birth: year(p.birth), death: year(p.death),
+      parents: Array.isArray(p.parents) ? p.parents : [], spouses: Array.isArray(p.spouses) ? p.spouses : [] };
+  });
+  const map = new Map(list.map(p => [p.id, p]));
+  if (map.size !== list.length) throw Error('Two people share the same id.');
+  list.forEach(p => {
+    p.parents = [...new Set(p.parents)].filter(i => i !== p.id && map.has(i)).slice(0, 2);
+    p.spouses = [...new Set(p.spouses)].filter(i => i !== p.id && map.has(i));
+  });
+  list.forEach(p => p.spouses.forEach(i => { const s = map.get(i); if (!s.spouses.includes(p.id)) s.spouses.push(p.id); }));
+  // Reject loops where someone is their own ancestor
+  const state = {};
+  const visit = id => {
+    if (state[id] === 1) throw Error('Someone is listed as their own ancestor.');
+    if (state[id]) return;
+    state[id] = 1; map.get(id).parents.forEach(visit); state[id] = 2;
+  };
+  list.forEach(p => visit(p.id));
+  return list;
+}
+
+let people;
+try { people = clean(JSON.parse(localStorage.getItem(KEY))); } catch { people = sample(); }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(people)); return true; } catch { return false; } };
+const get = id => people.find(p => p.id === id);
+const kids = id => people.filter(p => p.parents.includes(id));
+
+/* ---------- Layout ---------- */
+let pos = {};
+function layout() {
+  // 1. Generation numbers: children below parents, spouses level
+  const gen = Object.fromEntries(people.map(p => [p.id, 0]));
+  for (let i = 0; i < people.length + 2; i++) {
+    people.forEach(p => {
+      p.parents.forEach(x => gen[p.id] = Math.max(gen[p.id], gen[x] + 1));
+      p.spouses.forEach(x => gen[p.id] = Math.max(gen[p.id], gen[x]));
+    });
+    people.forEach(p => { // pull parentless in-laws down beside their children
+      const c = kids(p.id);
+      if (!p.parents.length && c.length) gen[p.id] = Math.max(gen[p.id], Math.min(...c.map(k => gen[k.id])) - 1);
+    });
+  }
+  // 2. Group spouses into units per generation
+  const seen = new Set(), rows = [];
+  people.forEach(p => {
+    if (seen.has(p.id)) return;
+    const unit = [], queue = [p]; seen.add(p.id);
+    while (queue.length) {
+      const a = queue.shift(); unit.push(a.id);
+      a.spouses.forEach(i => { if (!seen.has(i) && gen[i] === gen[a.id]) { seen.add(i); queue.push(get(i)); } });
+    }
+    if (unit.length > 2) unit.splice(Math.floor(unit.length / 2), 0, unit.shift());
+    (rows[gen[p.id]] ||= []).push(unit);
+  });
+  // 3. Alternate top-down and bottom-up passes to centre families
+  pos = {};
+  const width = u => u.reduce((s, id) => s + size(get(id)).w + PAIR, -PAIR);
+  const top = [];
+  for (let g = 0, y = 0; g < rows.length; g++) {
+    top[g] = y;
+    y += Math.max(H, ...(rows[g] || []).flat().map(id => size(get(id)).h)) + ROW - H;
+  }
+  const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const place = (row, targets) => {
+    const list = row.map((u, i) => ({ u, t: targets(u) ?? (pos[u[0]] ? pos[u[0]].x + width(u) / 2 : i * (width(u) + GAP)) }))
+      .sort((a, b) => a.t - b.t);
+    let end = -Infinity;
+    list.forEach(o => { o.x = Math.max(o.t - width(o.u) / 2, end); end = o.x + width(o.u) + GAP; });
+    const shift = mean(list.map(o => o.t - width(o.u) / 2 - o.x));
+    list.forEach(o => {
+      let x = o.x + shift;
+      o.u.forEach(id => { pos[id] = { x, y: top[gen[id]], ...size(get(id)) }; x += pos[id].w + PAIR; });
+    });
+  };
+  const centre = ids => ids.length ? mean(ids.map(i => pos[i].x + pos[i].w / 2)) : null;
+  const down = () => rows.forEach(row => {
+    row.forEach(u => u.sort((a, b) => (centre(get(a).parents.filter(i => pos[i])) ?? 0) - (centre(get(b).parents.filter(i => pos[i])) ?? 0)));
+    place(row, u => centre(u.flatMap(id => get(id).parents).filter(i => pos[i])));
+  });
+  const up = () => [...rows].reverse().forEach(row => place(row, u => centre(u.flatMap(id => kids(id).map(k => k.id)))));
+  down(); up(); down(); up(); down();
+  // Cards the user has dragged keep their own position
+  people.forEach(p => { if (p.x !== undefined) pos[p.id] = { x: p.x, y: p.y, ...size(p) }; });
+}
+
+/* ---------- Rendering ---------- */
+const nodes = new Map();
+let selected = null, hits = new Set();
+
+function avatar(p) {
+  const el = document.createElement('div');
+  el.className = 'av';
+  const initials = p.name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?';
+  el.textContent = initials;
+  if (/^(https?:\/\/|data:image\/)/i.test(p.photo)) {
+    const img = new Image();
+    img.alt = '';
+    img.draggable = false;
+    img.onerror = () => el.textContent = initials;
+    img.src = p.photo;
+    el.replaceChildren(img);
+  }
+  return el;
+}
+
+function fit(el, p) {
+  const { w, h } = size(p);
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.style.setProperty('--z', h / H);
+}
+
+function draw(animate = true) {
+  layout();
+  nodes.forEach((el, id) => {
+    if (!get(id)) { nodes.delete(id); el.classList.add('out'); setTimeout(() => el.remove(), 350); }
+  });
+  people.forEach(p => {
+    let el = nodes.get(p.id);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'node';
+      el.dataset.id = p.id;
+      el.innerHTML = '<div class="card" tabindex="0" role="button"><div class="info"><b></b><div></div><div></div></div><span class="grip" title="Drag to resize"></span></div>';
+      $('#nodes').append(el);
+      nodes.set(p.id, el);
+    }
+    el.style.transform = `translate(${pos[p.id].x}px,${pos[p.id].y}px)`;
+    fit(el, p);
+    const card = el.firstChild;
+    card.style.setProperty('--c', p.color);
+    card.querySelector('.av')?.remove();
+    card.prepend(avatar(p));
+    const [name, years, role] = card.querySelector('.info').children;
+    name.textContent = p.name || 'Unnamed';
+    years.textContent = `${p.birth || '?'} – ${p.death || 'Present'}`;
+    role.textContent = p.role;
+  });
+  drawLines(animate);
+  highlight();
+}
+
+function drawLines(animate) {
+  const svg = $('#lines');
+  svg.replaceChildren();
+  const add = (d, ids, spouse) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    path.ids = ids; path.spouse = spouse;
+    svg.append(path);
+  };
+  // Spouse links: straight if neighbours, arched otherwise
+  people.forEach(p => p.spouses.filter(i => p.id < i).forEach(i => {
+    const [a, b] = [pos[p.id], pos[i]].sort((m, n) => m.x - n.x);
+    const near = a.y === b.y && b.x - (a.x + a.w) <= PAIR + 1;
+    add(near ? `M${a.x + a.w} ${a.y + Math.min(a.h, b.h) / 2}H${b.x}`
+             : `M${a.x + a.w / 2} ${a.y}C${a.x + a.w / 2} ${a.y - 50} ${b.x + b.w / 2} ${b.y - 50} ${b.x + b.w / 2} ${b.y}`, [p.id, i], true);
+  }));
+  // Parent to child links; each family gets a slightly different bar height
+  const families = [];
+  people.filter(p => p.parents.length).forEach(c => {
+    const key = [...c.parents].sort().join();
+    if (!families.includes(key)) families.push(key);
+    const ps = c.parents.map(i => pos[i]);
+    const x = ps.reduce((s, q) => s + q.x + q.w / 2, 0) / ps.length;
+    const near = ps.length === 2 && ps[0].y === ps[1].y && Math.max(ps[0].x, ps[1].x) - Math.min(ps[0].x + ps[0].w, ps[1].x + ps[1].w) <= PAIR + 1;
+    const bottom = Math.max(...ps.map(q => q.y + q.h));
+    const bar = bottom + 26 + (families.indexOf(key) % 5) * 12;
+    const t = pos[c.id];
+    let d = '';
+    if (near) d = `M${x} ${ps[0].y + Math.min(ps[0].h, ps[1].h) / 2}V${bar}`;
+    else d = ps.map(q => `M${q.x + q.w / 2} ${q.y + q.h}V${bar}H${x}`).join('') + `M${x} ${bar}`;
+    add(d + `H${t.x + t.w / 2}V${t.y}`, [c.id, ...c.parents], false);
+  });
+  if (animate) { svg.classList.remove('fresh'); void svg.getBoundingClientRect(); svg.classList.add('fresh'); }
+}
+
+/* Apply selection and search styling */
+function highlight() {
+  const p = get(selected);
+  const rel = new Set(p ? [p.id, ...p.parents, ...p.spouses, ...kids(p.id).map(k => k.id)] : []);
+  nodes.forEach((el, id) => {
+    el.classList.toggle('sel', id === selected);
+    el.classList.toggle('rel', id !== selected && rel.has(id));
+    el.classList.toggle('hit', hits.has(id));
+    el.classList.toggle('dim', hits.size ? !hits.has(id) && id !== selected : !!p && !rel.has(id));
+  });
+  document.querySelectorAll('#lines path').forEach(l => {
+    const on = !!p && (l.spouse ? l.ids.includes(p.id) : l.ids[0] === p.id || l.ids.slice(1).includes(p.id));
+    l.classList.toggle('active', on);
+    l.classList.toggle('dim', !!p && !on);
+  });
+}
+
+/* ---------- Camera ---------- */
+const stage = $('#stage');
+let cam = { x: 0, y: 0, k: 1 }, raf;
+function apply() {
+  $('#world').style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`;
+  stage.style.backgroundSize = `${28 * cam.k}px ${28 * cam.k}px`;
+  stage.style.backgroundPosition = `${cam.x}px ${cam.y}px`;
+}
+function flyTo(to, ms = 550) {
+  cancelAnimationFrame(raf);
+  const from = { ...cam }, start = performance.now();
+  const step = now => {
+    const t = Math.min(1, Math.max(0, (now - start) / ms)), e = 1 - (1 - t) ** 3;
+    for (const k in to) cam[k] = from[k] + (to[k] - from[k]) * e;
+    apply();
+    if (t < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+// Visible width excludes the side panel when it is open
+const viewW = () => innerWidth - ($('#panel').classList.contains('open') && innerWidth > 700 ? 350 : 0);
+function focusOn(ids, maxK = 1.1) {
+  const q = ids.map(i => pos[i]).filter(Boolean);
+  if (!q.length) return;
+  const x0 = Math.min(...q.map(p => p.x)), x1 = Math.max(...q.map(p => p.x + p.w));
+  const y0 = Math.min(...q.map(p => p.y)), y1 = Math.max(...q.map(p => p.y + p.h));
+  const k = Math.max(.2, Math.min(maxK, (viewW() - 60) / (x1 - x0), (innerHeight - 200) / (y1 - y0)));
+  flyTo({ k, x: viewW() / 2 - (x0 + x1) / 2 * k, y: innerHeight / 2 + 30 - (y0 + y1) / 2 * k });
+}
+const centerTree = () => focusOn(people.map(p => p.id), 1);
+function zoomAt(factor, cx = viewW() / 2, cy = innerHeight / 2) {
+  cancelAnimationFrame(raf);
+  const k = Math.min(2.5, Math.max(.2, cam.k * factor)), r = k / cam.k;
+  cam = { k, x: cx - (cx - cam.x) * r, y: cy - (cy - cam.y) * r };
+  apply();
+}
+
+// Drag a card to move it, drag the background to pan, pinch to zoom, tap to select
+const pointers = new Map();
+let moved = 0, downNode = null, start = null;
+stage.onpointerdown = e => {
+  cancelAnimationFrame(raf);
+  if (!pointers.size) {
+    moved = 0;
+    downNode = e.target.closest('.node');
+    start = downNode && { x: e.clientX, y: e.clientY, from: { ...pos[downNode.dataset.id] }, resize: e.target.classList.contains('grip') };
+  }
+  pointers.set(e.pointerId, e);
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('drag');
+};
+stage.onpointermove = e => {
+  const old = pointers.get(e.pointerId);
+  if (!old) return;
+  const dx = e.clientX - old.clientX, dy = e.clientY - old.clientY;
+  const other = [...pointers.values()].find(p => p.pointerId !== e.pointerId);
+  pointers.set(e.pointerId, e);
+  moved += Math.abs(dx) + Math.abs(dy);
+  if (other) {
+    moved = 99;
+    downNode?.classList.remove('dragging');
+    downNode = null;
+    const before = Math.hypot(old.clientX - other.clientX, old.clientY - other.clientY);
+    const after = Math.hypot(e.clientX - other.clientX, e.clientY - other.clientY);
+    if (before) zoomAt(after / before, (e.clientX + other.clientX) / 2, (e.clientY + other.clientY) / 2);
+  } else if (downNode) {
+    const p = get(downNode.dataset.id);
+    if (moved < 6 || !p) return;
+    if (start.resize) {
+      Object.assign(p, clampSize(start.from.w + (e.clientX - start.x) / cam.k, start.from.h + (e.clientY - start.y) / cam.k));
+      Object.assign(pos[p.id], size(p));
+      downNode.classList.add('dragging');
+      fit(downNode, p);
+      drawLines(false);
+      highlight();
+      return;
+    }
+    p.x = start.from.x + (e.clientX - start.x) / cam.k;
+    p.y = start.from.y + (e.clientY - start.y) / cam.k;
+    Object.assign(pos[p.id], { x: p.x, y: p.y });
+    downNode.classList.add('dragging');
+    downNode.style.transform = `translate(${p.x}px,${p.y}px)`;
+    drawLines(false);
+    highlight();
+  } else { cam.x += dx; cam.y += dy; apply(); }
+};
+stage.onpointerup = stage.onpointercancel = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size) return;
+  stage.classList.remove('drag');
+  downNode?.classList.remove('dragging');
+  if (downNode && moved >= 6) {
+    save();
+    if (start.resize) draw(false); // make room for the new size
+  }
+  if (e.type === 'pointerup' && moved < 6) select(downNode?.dataset.id || null);
+};
+stage.onwheel = e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); };
+stage.onkeydown = e => {
+  const node = e.target.closest('.node');
+  if (node && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(node.dataset.id); }
+};
+// Stop focused cards from scrolling the fixed stage
+stage.onscroll = () => stage.scrollTo(0, 0);
+
+/* ---------- Side panel ---------- */
+const FIELDS = ['name', 'role', 'birth', 'death', 'bio', 'color', 'photo'];
+function select(id) {
+  selected = id;
+  const p = get(id);
+  $('#panel').classList.toggle('open', !!p);
+  if (p) {
+    FIELDS.forEach(f => $('#f-' + f).value = p[f]);
+    $('#err').textContent = '';
+    showPhoto(p);
+    $('#addParent').disabled = p.parents.length >= 2;
+    $('#del').disabled = people.length < 2;
+  }
+  highlight();
+  if (p) focusOn([id], Math.max(cam.k, .8));
+}
+FIELDS.forEach(f => $('#f-' + f).oninput = e => {
+  const p = get(selected);
+  if (!p) return;
+  if (f === 'birth' || f === 'death') {
+    const b = $('#f-birth').value, d = $('#f-death').value;
+    const bad = b && d && +d < +b;
+    $('#err').textContent = bad ? 'Death year is before birth year. Years are not saved yet.' : '';
+    if (bad) return;
+    p.birth = b === '' ? '' : +b;
+    p.death = d === '' ? '' : +d;
+  } else p[f] = e.target.value;
+  save();
+  draw(false);
+});
+
+function addRelative(type) {
+  const p = get(selected);
+  if (!p) return;
+  const n = { id: uid(), name: 'New ' + type, role: type[0].toUpperCase() + type.slice(1), birth: '', death: '',
+    bio: '', photo: '', color: COLORS[people.length % COLORS.length], parents: [], spouses: [] };
+  const marry = (a, b) => { if (!a.spouses.includes(b.id)) a.spouses.push(b.id); if (!b.spouses.includes(a.id)) b.spouses.push(a.id); };
+  if (type === 'child') n.parents = [p.id, ...p.spouses.slice(0, 1)]; // shared with first partner
+  if (type === 'spouse') marry(p, n);
+  if (type === 'parent') {
+    if (p.parents.length >= 2) return;
+    const other = get(p.parents[0]);
+    if (other) {
+      // Full siblings with the same single parent gain the new parent too
+      people.filter(s => s.parents.length === 1 && s.parents[0] === other.id).forEach(s => s.parents.push(n.id));
+      marry(other, n);
+    } else p.parents.push(n.id);
+  }
+  if (p.x !== undefined) {
+    n.x = p.x + (type === 'spouse' ? W + PAIR : 0);
+    n.y = p.y + (type === 'child' ? ROW : type === 'parent' ? -ROW : 0);
+    while (people.some(q => pos[q.id] && Math.abs(pos[q.id].x - n.x) < W && Math.abs(pos[q.id].y - n.y) < H)) n.x += W + PAIR;
+  }
+  people.push(n);
+  save(); draw(); select(n.id);
+  $('#f-name').select();
+}
+$('#addChild').onclick = () => addRelative('child');
+$('#addSpouse').onclick = () => addRelative('spouse');
+$('#addParent').onclick = () => addRelative('parent');
+$('#close').onclick = () => select(null);
+
+/* ---------- Photo upload ---------- */
+// Keep the long data URL of an uploaded image out of the text field
+function showPhoto(p) {
+  const uploaded = p.photo.startsWith('data:');
+  $('#f-photo').value = uploaded ? '' : p.photo;
+  $('#f-photo').placeholder = uploaded ? 'Using uploaded image' : 'https://…';
+  $('#unphoto').disabled = !p.photo;
+  $('#photoMsg').textContent = '';
+}
+function setPhoto(id, photo) {
+  const p = get(id);
+  if (!p) return;
+  p.photo = photo;
+  const saved = save();
+  draw(false);
+  if (selected !== id) return;
+  showPhoto(p);
+  if (!saved) $('#photoMsg').textContent = 'Browser storage is full or blocked, so this change will be lost on refresh. Export JSON to keep it.';
+}
+$('#unsize').onclick = () => {
+  const p = get(selected);
+  delete p.w; delete p.h;
+  save(); draw(false);
+};
+$('#upload').onclick = () => $('#f-file').click();
+$('#unphoto').onclick = () => setPhoto(selected, '');
+$('#f-photo').addEventListener('input', () => $('#unphoto').disabled = !$('#f-photo').value);
+$('#f-file').onchange = e => {
+  const file = e.target.files[0], id = selected;
+  e.target.value = '';
+  if (!file) return;
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    // Crop to a centred square and shrink, so many photos fit in storage
+    const side = Math.min(img.width, img.height), canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 160, 160);
+    URL.revokeObjectURL(url);
+    setPhoto(id, canvas.toDataURL('image/jpeg', .85));
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    $('#photoMsg').textContent = 'That image could not be read. Try a JPG or PNG file.';
+  };
+  img.src = url;
+};
+
+/* ---------- Modal ---------- */
+let onYes = null, lastFocus;
+function ask(title, text, yes, action) {
+  lastFocus = document.activeElement;
+  $('#m-title').textContent = title;
+  $('#m-text').textContent = text;
+  $('#m-yes').textContent = yes;
+  onYes = action;
+  $('#modal').classList.add('open');
+  setTimeout(() => $('#m-no').focus(), 50);
+}
+const closeModal = () => { $('#modal').classList.remove('open'); lastFocus?.focus(); };
+$('#m-no').onclick = closeModal;
+$('#m-yes').onclick = () => { closeModal(); onYes(); };
+
+$('#del').onclick = () => {
+  const p = get(selected);
+  ask(`Delete ${p.name || 'this person'}?`, 'Their links are removed. Relatives stay in the tree, possibly unconnected. This cannot be undone.', 'Delete', () => {
+    people = people.filter(x => x.id !== p.id);
+    people.forEach(x => {
+      x.parents = x.parents.filter(i => i !== p.id);
+      x.spouses = x.spouses.filter(i => i !== p.id);
+    });
+    select(null); save(); draw(); centerTree();
+  });
+};
+
+/* ---------- Toolbar ---------- */
+function replaceTree(list) { select(null); people = list; save(); draw(); centerTree(); }
+$('#reset').onclick = () => ask('Reset to sample data?', 'Your current tree will be replaced. Export it first to keep a copy.', 'Reset', () => replaceTree(sample()));
+$('#export').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(people, null, 2)], { type: 'application/json' }));
+  a.download = 'family-tree.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#import').onclick = () => $('#file').click();
+$('#file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const list = clean(JSON.parse(await file.text()));
+    ask('Import this tree?', `${list.length} people will replace your current tree.`, 'Import', () => replaceTree(list));
+  } catch (err) {
+    ask('Could not import the file', `${err.message} Choose a JSON file exported from this app.`, 'OK', () => {});
+  }
+};
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#theme').textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
+  try { localStorage.setItem(KEY + '.theme', t); } catch {}
+}
+$('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+$('#zin').onclick = () => zoomAt(1.25);
+$('#zout').onclick = () => zoomAt(.8);
+$('#center').onclick = centerTree;
+$('#arrange').onclick = () => {
+  people.forEach(p => { delete p.x; delete p.y; });
+  save(); draw(); centerTree();
+};
+
+/* ---------- Search ---------- */
+let cycle = 0;
+function choose(id) { $('#results').replaceChildren(); select(id); focusOn([id], 1.2); }
+$('#q').oninput = e => {
+  const term = e.target.value.trim().toLowerCase();
+  const found = term ? people.filter(p => (p.name + ' ' + p.role).toLowerCase().includes(term)) : [];
+  if (term) select(null);
+  hits = new Set(found.map(p => p.id));
+  cycle = 0;
+  highlight();
+  $('#results').replaceChildren(...found.map(p => {
+    const b = document.createElement('button');
+    b.textContent = `${p.name} (${p.birth || '?'})`;
+    b.onclick = () => choose(p.id);
+    return b;
+  }));
+  if (term && !found.length) $('#results').textContent = ' No one matches that search.';
+  if (found.length) focusOn([...hits]);
+};
+$('#q').onkeydown = e => {
+  const list = [...hits].filter(get);
+  if (e.key === 'Enter' && list.length) choose(list[cycle++ % list.length]);
+};
+
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if ($('#modal').classList.contains('open')) return closeModal();
+    $('#q').value = ''; hits.clear(); $('#results').replaceChildren(); select(null);
+  }
+  if (e.target.matches('input,textarea') || $('#modal').classList.contains('open')) return;
+  if (e.key === '+' || e.key === '=') zoomAt(1.25);
+  if (e.key === '-') zoomAt(.8);
+  if (e.key === '0') centerTree();
+});
+addEventListener('resize', centerTree);
+
+/* ---------- Start ---------- */
+let theme;
+try { theme = localStorage.getItem(KEY + '.theme'); } catch {}
+setTheme(theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
+draw();
+centerTree();
+</script>
+</body>
+</html>
