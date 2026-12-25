@@ -90,6 +90,7 @@ h3{font-size:14px;margin:14px 0 6px}
     <input id="q" type="search" placeholder="Search by name or role" aria-label="Search family members" autocomplete="off">
     <div id="results"></div>
   </div>
+  <button id="save" class="primary" aria-live="polite">Save</button>
   <button id="theme">Dark mode</button>
   <button id="export">Export JSON</button>
   <button id="import">Import JSON</button>
@@ -647,6 +648,16 @@ function setTheme(t) {
   try { localStorage.setItem(KEY + '.theme', t); } catch {}
 }
 $('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+let saveTimer;
+$('#save').onclick = () => {
+  $('#save').textContent = save() ? 'Saved' : 'Save failed, use Export';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => $('#save').textContent = 'Save', 2000);
+};
+// Ctrl+S or Cmd+S does the same
+addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#save').click(); }
+});
 $('#zin').onclick = () => zoomAt(1.25);
 $('#zout').onclick = () => zoomAt(.8);
 $('#center').onclick = centerTree;
